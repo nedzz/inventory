@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inventory POS - Professional System</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    /* Main Layout & Dark Theme */
+    * { box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
+    body { margin: 0; background: #0f1114; color: white; padding: 20px; line-height: 1.6; }
+    h1 { margin-bottom: 20px; color: #4cafef; }
+    .container { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .card { background: #131518; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.5); border: 1px solid #2a2d31; }
+    input, button, select { width: 100%; padding: 12px; margin-top: 10px; border-radius: 6px; border: 1px solid #2a2d31; background: #1a1d21; color: white; }
+    button { background: #4cafef; color: white; cursor: pointer; font-weight: bold; border: none; transition: 0.3s; }
+    button:hover { background: #3b9edc; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { padding: 12px 8px; border-bottom: 1px solid #2a2d31; text-align: left; }
+    th { color: #888; font-size: 0.85em; text-transform: uppercase; }
+    .full { grid-column: span 2; }
+    .warning { color: #f39c12; font-weight: bold; }
+    .danger-btn { background: #e74c3c; padding: 5px 10px; width: auto; margin-top: 0; }
+    .price-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    
+    /* Stats Section */
+    .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-bottom: 20px; }
+    .stat-box { background: #1a1d21; padding: 15px; border-radius: 10px; text-align: center; border-bottom: 3px solid #4cafef; }
+    .stat-box h4 { margin: 0; color: #888; font-size: 0.8em; }
+    .stat-box p { margin: 5px 0 0; font-size: 1.4em; font-weight: bold; }
+
+    /* Low Stock & History Styles */
+    #lowStockAlert { border: 1px solid #e74c3c; margin-bottom: 20px; }
+    .low-stock-badge { background: #2a1212; padding: 8px 15px; border-radius: 20px; border: 1px solid #e74c3c; font-size: 0.9em; margin: 5px; }
+    .date-section { border-left: 4px solid #4cafef; padding-left: 15px; margin-top: 30px; background: rgba(76,175,239,0.05); border-radius: 0 8px 8px 0; }
+    .group-header { background: #1e2227; padding: 10px; margin-top: 20px; border-radius: 6px; color: #4cafef; font-weight: bold; }
+    .chart-box { height: 250px; width: 100%; margin-top: 10px; }
+    
+    /* Right align numbers in tables */
+    .num { text-align: right; font-family: 'Courier New', Courier, monospace; }
+
+    /* ===== ADDED: DROPDOWN CATEGORY ===== */
+
+    .category-header {
+      background: #1e2227;
+      padding: 10px;
+      margin-top: 20px;
+      border-radius: 6px;
+      color: #4cafef;
+      font-weight: bold;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .category-header:hover {
+      background: #252a31;
+    }
+
+    .category-content {
+      display: none;
+    }
+
+    .category-arrow {
+      font-size: 0.8em;
+      color: #888;
+      transition: 0.2s;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Business POS Dashboard</h1>
+
+  <div class="stats-grid">
+    <div class="stat-box">
+      <h4>Total Inventory Value</h4>
+      <p id="totalInvValue">₱0.00</p>
+    </div>
+    <div class="stat-box" style="border-color: #27ae60;">
+      <h4>Total Sales (All Time)</h4>
+      <p id="totalSalesValue">₱0.00</p>
+    </div>
+    <div class="stat-box" style="border-color: #e74c3c;">
+      <h4>Low Stock Items</h4>
+      <p id="lowStockCount">0</p>
+    </div>
+  </div>
+
+  <div id="lowStockAlert" class="card full" style="display: none;">
+    <h3 style="color: #e74c3c; margin-top: 0;">⚠️ Low Stock Alert</h3>
+    <div id="lowStockList" style="display: flex; flex-wrap: wrap;"></div>
+  </div>
+
+  <div class="card full">
+    <h3>Sales Trend (Last 7 Days)</h3>
+    <div class="chart-box"><canvas id="salesChart"></canvas></div>
+  </div>
+
+  <div class="container">
+    <div class="card">
+      <h3>🛒 Record Sale (POS)</h3>
+      <input type="text" id="posSearch" placeholder="🔍 Search product to sell..." onkeyup="render()">
+      <select id="saleSelect"></select>
+      <div class="price-grid">
+        <select id="saleUnit">
+          <option value="Pack">Pack / Piece</option>
+          <option value="Case">Case / Box</option>
+        </select>
+        <input id="saleQuantity" type="number" placeholder="Qty">
+      </div>
+      <input id="buyerName" placeholder="Buyer Name">
+      <button onclick="recordSale()">Complete Transaction</button>
+    </div>
+
+    <div class="card">
+      <h3>📦 Add & Bulk Import</h3>
+      <input id="productCategory" placeholder="Category (e.g. MILK)">
+      <input id="productName" placeholder="Product Name">
+      <input id="productStock" type="number" placeholder="Initial Stock">
+      <div class="price-grid">
+        <input id="pricePack" type="number" placeholder="Price/Pack">
+        <input id="priceCase" type="number" placeholder="Price/Case">
+      </div>
+      <button onclick="addProduct()">Add Single Item</button>
+      <button onclick="importBulk()" style="background: #27ae60; margin-top: 10px;">📥 Excel Bulk Paste</button>
+    </div>
+
+    <div class="card full">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h3>📋 Current Inventory</h3>
+        <input type="text" id="invSearch" placeholder="🔍 Search inventory list..." onkeyup="render()" style="width: 250px; margin: 0;">
+      </div>
+      <div id="inventoryContainer"></div>
+    </div>
+
+    <div class="card full">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h3>📜 Sales History</h3>
+        <div style="display: flex; gap: 10px;">
+          <button onclick="window.printReceipt()" style="width: auto;">Print</button>
+          <button onclick="exportCSV()" style="background: #27ae60; width: auto;">Export CSV</button>
+        </div>
+      </div>
+      <div id="salesContainer"></div>
+    </div>
+  </div>
+
+  <script>
+    let products = JSON.parse(localStorage.getItem('products')) || [];
+    let sales = JSON.parse(localStorage.getItem('sales')) || [];
+    let salesChart;
+
+    function saveData() {
+      localStorage.setItem('products', JSON.stringify(products));
+      localStorage.setItem('sales', JSON.stringify(sales));
+      updateStats();
+    }
+
+    function formatNum(num) {
+      return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function updateStats() {
+      const invVal = products.reduce((acc, p) => acc + (p.stock * p.pricePack), 0);
+      const saleVal = sales.reduce((acc, s) => acc + s.total, 0);
+      const lowCount = products.filter(p => p.stock <= 5).length;
+      document.getElementById('totalInvValue').innerText = `₱${formatNum(invVal)}`;
+      document.getElementById('totalSalesValue').innerText = `₱${formatNum(saleVal)}`;
+      document.getElementById('lowStockCount').innerText = lowCount;
+    }
+
+    /* ===== ADDED FUNCTION ONLY ===== */
+
+    function toggleCategory(cat) {
+      const el = document.getElementById(`cat-${cat}`);
+      const arrow = document.getElementById(`arrow-${cat}`);
+
+      if (el.style.display === 'block') {
+        el.style.display = 'none';
+        arrow.style.transform = 'rotate(0deg)';
+      } else {
+        el.style.display = 'block';
+        arrow.style.transform = 'rotate(90deg)';
+      }
+    }
+
+    function addProduct() {
+      const cat = document.getElementById('productCategory').value.trim().toUpperCase() || "MISC";
+      const name = document.getElementById('productName').value.trim();
+      const stock = parseInt(document.getElementById('productStock').value);
+      const pPack = parseFloat(document.getElementById('pricePack').value) || 0;
+      const pCase = parseFloat(document.getElementById('priceCase').value) || 0;
+      if (!name || isNaN(stock)) return alert('Missing info');
+      products.push({ category: cat, name, stock, pricePack: pPack, priceCase: pCase });
+      saveData(); render();
+      ['productName', 'productStock', 'pricePack', 'priceCase'].forEach(id => document.getElementById(id).value = '');
+    }
+
+    function importBulk() {
+      const data = prompt("Paste Excel rows (Category | Name | Stock | PricePack | PriceCase):");
+      if (!data) return;
+      const lines = data.split('\n');
+      lines.forEach(line => {
+        const p = line.split('\t').length > 1 ? line.split('\t') : line.split(',');
+        if (p.length >= 4) {
+          const s = p[2].replace(/,/g, '');
+          const pp = p[3].replace(/,/g, '');
+          const pc = (p[4] || "0").replace(/,/g, '');
+          products.push({ category: p[0].trim().toUpperCase(), name: p[1].trim(), stock: parseInt(s) || 0, pricePack: parseFloat(pp) || 0, priceCase: parseFloat(pc) || 0 });
+        }
+      });
+      saveData(); render();
+    }
+
+    function restockItem(idx) {
+      const qty = prompt("How many to add to stock?");
+      if (qty && !isNaN(qty)) { products[idx].stock += parseInt(qty); saveData(); render(); }
+    }
+
+    function deleteProduct(idx) {
+      if (confirm("Delete this product?")) { products.splice(idx, 1); saveData(); render(); }
+    }
+
+    function recordSale() {
+      const idx = document.getElementById('saleSelect').value;
+      const unit = document.getElementById('saleUnit').value;
+      const buyer = document.getElementById('buyerName').value.trim() || "Walk-in";
+      const qty = parseInt(document.getElementById('saleQuantity').value);
+      if (idx === "" || isNaN(qty) || qty <= 0) return alert('Invalid Quantity');
+      if (products[idx].stock < qty) return alert('No Stock!');
+      
+      products[idx].stock -= qty;
+      const price = (unit === 'Case') ? products[idx].priceCase : products[idx].pricePack;
+      sales.push({ id: Date.now(), buyer, product: `${products[idx].name} (${unit})`, qty, total: qty * price, date: new Date().toDateString(), time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+      saveData(); render();
+      document.getElementById('saleQuantity').value = '';
+    }
+
+   function voidSale(saleId) {
+  if (confirm("Void sale? Stock will be returned to inventory.")) {
+    // 1. Find the sale in the history
+    const sIdx = sales.findIndex(s => s.id === saleId);
+    if (sIdx === -1) return;
+
+    const sale = sales[sIdx];
+
+    // 2. Extract product name from the sale string 
+    // (Note: s.product looks like "Item Name (Unit)")
+    const productName = sale.product.split(' (')[0];
+
+    // 3. Find the product in the inventory to return the stock
+    const pIdx = products.findIndex(p => p.name === productName);
+
+    if (pIdx !== -1) {
+      products[pIdx].stock += sale.qty; // Return the items to stock
+    } else {
+      alert("Note: Original product not found in inventory. Stock was not updated.");
+    }
+
+    // 4. Remove the sale from history and save
+    sales.splice(sIdx, 1);
+    saveData();
+    render();
+  }
+}
+
+    function render() {
+      
+
+
+      const lowItems = products.filter(p => p.stock <= 5);
+      document.getElementById('lowStockAlert').style.display = lowItems.length ? 'block' : 'none';
+      document.getElementById('lowStockList').innerHTML = lowItems.map(p => `<div class="low-stock-badge">${p.name}: ${p.stock}</div>`).join('');
+
+      const search = document.getElementById('invSearch').value.toLowerCase();
+      const grouped = products.reduce((acc, p, i) => {
+        if(p.name.toLowerCase().includes(search) || p.category.toLowerCase().includes(search)) {
+          if (!acc[p.category]) acc[p.category] = [];
+          acc[p.category].push({...p, originalIdx: i});
+        }
+        return acc;
+      }, {});
+
+      let invHTML = '';
+      for (const cat in grouped) {
+        invHTML += `
+          <div class="category-header" onclick="toggleCategory('${cat}')">
+            ${cat}
+            <span id="arrow-${cat}" class="category-arrow">▶</span>
+          </div>
+          <div class="category-content" id="cat-${cat}">
+            <table>
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th class="num">Stock</th>
+                  <th class="num">Price/Pack</th>
+                  <th class="num">Price/Case</th>
+                  <th style="text-align:center">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${
+                  grouped[cat].map(p => `
+                    <tr>
+                      <td>${p.name}</td>
+                      <td class="num ${p.stock <= 5 ? 'warning' : ''}">
+                        ${p.stock.toLocaleString()}
+                      </td>
+                      <td class="num">₱${formatNum(p.pricePack)}</td>
+                      <td class="num">₱${formatNum(p.priceCase)}</td>
+                      <td style="text-align:center">
+                        <button style="background:#f39c12; padding:4px 8px; font-size:0.7em; width:auto; margin-right:5px;"
+                          onclick="restockItem(${p.originalIdx})">Add</button>
+                        <button class="danger-btn"
+                          onclick="deleteProduct(${p.originalIdx})">X</button>
+                      </td>
+                    </tr>
+                  `).join('')
+                }
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      document.getElementById('inventoryContainer').innerHTML = invHTML || '<p>No items found.</p>';
+
+      const posTerm = document.getElementById('posSearch').value.toLowerCase();
+      document.getElementById('saleSelect').innerHTML = products.map((p, i) => ({...p, id: i}))
+        .filter(p => p.name.toLowerCase().includes(posTerm))
+        .map(p => `<option value="${p.id}">[${p.category}] ${p.name} (Stock: ${p.stock})</option>`).join('');
+
+      const sGrouped = sales.reduce((acc, s) => { if (!acc[s.date]) acc[s.date] = []; acc[s.date].push(s); return acc; }, {});
+      document.getElementById('salesContainer').innerHTML = Object.keys(sGrouped).sort((a,b)=>new Date(b)-new Date(a)).map(date => {
+        const total = sGrouped[date].reduce((n, s) => n + s.total, 0);
+        return `<div class="date-section"><div style="display:flex; justify-content:space-between; color:#4cafef; padding:10px;"><strong>${date}</strong><strong>Total: ₱${formatNum(total)}</strong></div>
+          <table><thead><tr><th>Time</th><th>Buyer</th><th>Item</th><th>Qty</th><th class="num">Total</th><th>Action</th></tr></thead>
+          <tbody>${sGrouped[date].map(s => `<tr><td>${s.time}</td><td>${s.buyer}</td><td>${s.product}</td><td>${s.qty}</td><td class="num">₱${formatNum(s.total)}</td><td><button class="danger-btn" onclick="voidSale(${s.id})">Void</button></td></tr>`).join('')}</tbody></table></div>`;
+      }).join('');
+
+      updateSalesGraph(); updateStats();
+    }
+
+    function updateSalesGraph() {
+      const ctx = document.getElementById('salesChart').getContext('2d');
+      const grouped = sales.reduce((acc, s) => { acc[s.date] = (acc[s.date] || 0) + s.total; return acc; }, {});
+      const labels = Object.keys(grouped).slice(-7);
+      if (salesChart) salesChart.destroy();
+      salesChart = new Chart(ctx, { type: 'line', data: { labels, datasets: [{ label: 'Daily Sales', data: labels.map(l => grouped[l]), borderColor: '#4cafef', fill: true, tension: 0.4, backgroundColor: 'rgba(76,175,239,0.1)' }] }, options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, grid: { color: '#2a2d31' } } } } });
+    }
+
+ function printReceipt() {
+  const today = new Date().toDateString();
+  const todaySales = sales.filter(s => s.date === today);
+
+  if (todaySales.length === 0) {
+    alert("No sales for today.");
+    return;
+  }
+
+  let total = todaySales.reduce((sum, s) => sum + s.total, 0);
+
+  let receiptHTML = `
+    <html>
+    <head>
+      <title>Receipt</title>
+      <style>
+        body { font-family: monospace; width: 300px; margin: auto; padding: 10px; }
+        h2, h4 { text-align: center; margin: 5px 0; }
+        table { width: 100%; font-size: 12px; border-collapse: collapse; }
+        td { padding: 4px 0; }
+        .buyer-info { font-size: 10px; color: #555; font-style: italic; } /* Added Style */
+        .total { border-top: 1px dashed black; font-weight: bold; }
+      </style>
+    </head>
+    <body>
+      <h2>Business POS</h2>
+      <h4>${today}</h4>
+      <hr/>
+      <table>
+        ${todaySales.map(s => `
+          <tr>
+            <td>
+              ${s.product} x${s.qty}<br>
+              <span class="buyer-info">Buyer: ${s.buyer}</span> </td>
+            <td style="text-align:right; vertical-align:top;">₱${s.total.toFixed(2)}</td>
+          </tr>
+        `).join('')}
+        <tr class="total">
+          <td style="padding-top:10px;">Total</td>
+          <td style="text-align:right; padding-top:10px;">₱${total.toFixed(2)}</td>
+        </tr>
+      </table>
+      <hr/>
+      <p style="text-align:center;">Thank you!</p>
+    </body>
+    </html>
+  `;
+
+  const printWindow = window.open('', '', 'width=400,height=600');
+  printWindow.document.write(receiptHTML);
+  printWindow.document.close();
+  
+  // Use onload for better reliability across different browsers
+  printWindow.onload = function() {
+    printWindow.print();
+    printWindow.close();
+  };
+}
+    function exportCSV() {
+  if (sales.length === 0) {
+    alert("No sales to export.");
+    return;
+  }
+
+  const today = new Date().toISOString().split('T')[0];
+  let csv = '\uFEFF'; // Fix Excel UTF-8 issue
+
+  csv += 'Date,Time,Buyer,Product,Quantity,Unit Price,Total\n';
+
+  let grandTotal = 0;
+
+  sales.forEach(s => {
+    const unitPrice = s.total / s.qty;
+    grandTotal += s.total;
+
+    csv += `"${s.date}","${s.time}","${s.buyer}","${s.product}",${s.qty},${unitPrice.toFixed(2)},${s.total.toFixed(2)}\n`;
+  });
+
+  csv += `\n,,,,Grand Total,${grandTotal.toFixed(2)}\n`;
+
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `sales_report_${today}.csv`;
+  link.click();
+}
+
+
+    render();
+  </script>
+</body>
+</html>
